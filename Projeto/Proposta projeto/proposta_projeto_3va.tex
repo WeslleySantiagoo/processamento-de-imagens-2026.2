@@ -1,0 +1,180 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[provide=*,brazilian]{babel}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\onehalfspacing
+
+% ============================================================
+\begin{document}
+% ============================================================
+\begin{titlepage}
+    \pagenumbering{Alph}
+    \centering
+    \IfFileExists{Marcas_UFRPE-02.jpg}{%
+        \includegraphics[width=3.2cm]{Marcas_UFRPE-02.jpg}\\[0.3cm]
+    }{%
+        \vspace*{1.5cm}
+    }
+    {\small\bfseries Universidade Federal Rural de Pernambuco}\\[0.1cm]
+    {\small Departamento de Estat\'{i}stica e Inform\'{a}tica}\\[0.05cm]
+    {\small Bacharelado em Sistemas de Informa\c{c}\~{a}o}
+    \vspace{2.5cm}
+    
+    {\large\bfseries
+        Sistema de Inspe\c{c}\~{a}o Autom\'{a}tica de Superf\'{i}cies para Detec\c{c}\~{a}o de Defeitos na Base DAGM 2007 (Classe 1)
+    }\\[1.2cm]
+    
+    {\normalsize
+        Proposta Atualizada de Projeto (3\textsuperscript{a}VA)\\[0.2em]
+        Disciplina: Processamento de Imagens (2026.2)\\[0.2em]
+        Professor: Lucas Fernando da Silva Cambuim
+    }
+    \vfill
+    
+    {\normalsize
+        \textbf{Aluno:}\\[0.2cm]
+        \MakeUppercase{Weslley Santiago}\\[0.1cm]
+    }
+    \vspace{1.5cm}
+    
+    {\normalsize Recife, PE\\[0.1cm] Dezembro de 2026}
+\end{titlepage}
+
+\newpage
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+% ============================================================
+% 1. CONTEXTUALIZAÇÃO E MOTIVAÇÃO DO PROBLEMA
+% ============================================================
+\section{Contextualiza\c{c}\~{a}o do Problema e Motiva\c{c}\~{a}o}
+
+Na ind\'{u}stria, a inspe\c{c}\~{a}o visual serve para encontrar defeitos em superf\'{i}cies, como manchas, riscos e falhas de textura, antes que a pe\c{c}a siga na linha de produ\c{c}\~{a}o.
+
+Quando essa verifica\c{c}\~{a}o depende apenas do olho humano, o processo fica mais lento e o cansa\c{c}o visual aumenta a chance de deixar alguma falha passar.
+
+\paragraph{Motiva\c{c}\~{a}o:}
+A proposta deste projeto \'{e} montar um sistema simples para separar imagens de superf\'{i}cies normais e superf\'{i}cies com defeito. A ideia \'{e} aplicar na pr\'{a}tica os assuntos vistos na disciplina, usando t\'{e}cnicas cl\'{a}ssicas no dom\'{i}nio espacial e no dom\'{i}nio da frequ\^{e}ncia, com parte das fun\c{c}\~{o}es escrita diretamente em NumPy.
+
+% ============================================================
+% 2. BASE DE DADOS
+% ============================================================
+\section{Base de Dados}
+
+O projeto vai usar a Classe 1 da base p\'{u}blica DAGM 2007 (Surface Defect Dataset), uma das op\c{c}\~{o}es sugeridas para a 3\textsuperscript{a}VA.
+
+Esse recorte tem tr\^{e}s caracter\'{i}sticas \'{u}teis para o trabalho:
+\begin{itemize}
+    \item Imagens em escala de cinza com $512 \times 512$ pixels e ilumina\c{c}\~{a}o controlada;
+    \item Separa\c{c}\~{a}o direta entre superf\'{i}cies normais e superf\'{i}cies com defeito (manchas e falhas locais sobre um fundo texturizado);
+    \item M\'{a}scaras de refer\^{e}ncia (\textit{ground truth}) marcando a regi\~{a}o do defeito em cada imagem, o que ajuda a conferir visualmente e numericamente se a segmenta\c{c}\~{a}o acertou.
+\end{itemize}
+
+Nos experimentos, ser\'{a} usado um conjunto balanceado de imagens normais e defeituosas da Classe 1, dividido entre treino e teste.
+
+% ============================================================
+% 3. METODOLOGIA
+% ============================================================
+\section{Metodologia}
+
+O processamento seguir\'{a} um fluxo linear, organizado nas etapas ilustradas a seguir:
+
+\begin{figure}[H]
+    \centering
+    \fbox{%
+        \parbox{0.68\textwidth}{%
+            \centering\small\singlespacing
+            \textbf{Imagem de Entrada (Escala de Cinza, DAGM Class 1)}\\[0.3em]
+            $\boldsymbol{\downarrow}$\\[0.3em]
+            \textbf{1. Pr\'{e}-processamento}\\[0.1em]
+            {\footnotesize (Normaliza\c{c}\~{a}o de intensidade e Filtragem Gaussiana)}\\[0.3em]
+            $\boldsymbol{\downarrow}$\\[0.3em]
+            \textbf{2. Detec\c{c}\~{a}o de Bordas}\\[0.1em]
+            {\footnotesize (Operador de Sobel e/ou Canny)}\\[0.3em]
+            $\boldsymbol{\downarrow}$\\[0.3em]
+            \textbf{3. An\'{a}lise no Dom\'{i}nio da Frequ\^{e}ncia}\\[0.1em]
+            {\footnotesize (Transformada de Fourier (FFT) e Filtro Passa-Alta)}\\[0.3em]
+            $\boldsymbol{\downarrow}$\\[0.3em]
+            \textbf{4. Segmenta\c{c}\~{a}o}\\[0.1em]
+            {\footnotesize (Limiariza\c{c}\~{a}o de Otsu e Opera\c{c}\~{o}es Morfol\'{o}gicas)}\\[0.3em]
+            $\boldsymbol{\downarrow}$\\[0.3em]
+            \textbf{5. Extra\c{c}\~{a}o de Caracter\'{i}sticas}\\[0.1em]
+            {\footnotesize (Geom\'{e}tricas, intensidade, bordas e energia espectral)}\\[0.3em]
+            $\boldsymbol{\downarrow}$\\[0.3em]
+            \textbf{6. Classifica\c{c}\~{a}o e Avalia\c{c}\~{a}o}\\[0.1em]
+            {\footnotesize (Superf\'{i}cie Normal vs.\ Superf\'{i}cie com Defeito)}
+        }%
+    }
+    \caption{Fluxo em etapas do pipeline proposto.}
+\end{figure}
+
+\subsection{Vis\~{a}o Macro das Etapas}
+
+\begin{enumerate}
+    \item \textbf{Pr\'{e}-processamento:} padroniza\c{c}\~{a}o da faixa de intensidades e aplica\c{c}\~{a}o de filtro Gaussiano para suavizar a granula\c{c}\~{a}o do fundo sem apagar o defeito.
+    
+    \item \textbf{Detec\c{c}\~{a}o de Bordas:} uso do operador de Sobel (e compara\c{c}\~{a}o com Canny) para destacar as transi\c{c}\~{o}es de gradiente nos contornos das falhas.
+    
+    \item \textbf{An\'{a}lise no Dom\'{i}nio da Frequ\^{e}ncia:} c\'{a}lculo da Transformada Discreta de Fourier 2D (FFT) com filtro passa-alta para reduzir o fundo homog\^{e}neo e destacar a energia gerada pelo defeito.
+    
+    \item \textbf{Segmenta\c{c}\~{a}o:} separa\c{c}\~{a}o das regi\~{o}es candidatas a defeito com limiariza\c{c}\~{a}o de Otsu e opera\c{c}\~{o}es morfol\'{o}gicas (abertura e fechamento) para remover ru\'{i}dos isolados e consolidar a m\'{a}scara.
+    
+    \item \textbf{Extra\c{c}\~{a}o de Caracter\'{i}sticas:} c\'{a}lculo de medidas das imagens e das regi\~{o}es segmentadas:
+    \begin{itemize}
+        \item \textit{Geom\'{e}tricas:} \'{a}rea e circularidade da maior regi\~{a}o segmentada;
+        \item \textit{Intensidade:} m\'{e}dia e desvio padr\~{a}o local;
+        \item \textit{Bordas:} magnitude m\'{e}dia do gradiente e densidade de bordas;
+        \item \textit{Frequ\^{e}ncia:} energia espectral nas componentes filtradas da FFT.
+    \end{itemize}
+    
+    \item \textbf{Classifica\c{c}\~{a}o:} separa\c{c}\~{a}o entre superf\'{i}cie normal e superf\'{i}cie com defeito a partir das caracter\'{i}sticas extra\'{i}das, usando regras simples e um classificador \textit{k}-NN feito em NumPy.
+\end{enumerate}
+
+% ============================================================
+% 4. DESENVOLVIMENTO E RESULTADOS ESPERADOS
+% ============================================================
+\section{Desenvolvimento e Resultados Esperados}
+
+\subsection{Implementa\c{c}\~{a}o}
+O c\'{o}digo ser\'{a} escrito em Python, usando NumPy, OpenCV e Matplotlib.
+
+Seguindo a orienta\c{c}\~{a}o da disciplina de construir parte da solu\c{c}\~{a}o do zero, etapas como Sobel, filtragem na FFT, Otsu e \textit{k}-NN ser\~{a}o implementadas diretamente em NumPy, junto com um tutorial simples explicando como rodar os testes.
+
+\subsection{Avalia\c{c}\~{a}o}
+Os resultados ser\~{a}o avaliados de duas formas:
+\begin{itemize}
+    \item \textbf{Visualmente:} exibindo lado a lado a imagem original, o mapa de bordas, o espectro FFT filtrado, a m\'{a}scara segmentada e o \textit{ground truth} da base;
+    \item \textbf{Numericamente:} calculando acur\'{a}cia, matriz de confus\~{a}o, precis\~{a}o e revoca\c{c}\~{a}o no conjunto de teste com superf\'{i}cies normais e defeituosas.
+\end{itemize}
+
+% ============================================================
+% 5. REFERÊNCIAS
+% ============================================================
+\section{Refer\^{e}ncias}
+
+\begin{enumerate}
+    \item WIELER, Matthias; HAHN, Tobias. \textbf{Weakly Supervised Learning for Industrial Optical Inspection}. DAGM Symposium, 2007. Dispon\'{i}vel em: \url{https://hci.iwr.uni-heidelberg.de/content/weakly-supervised-learning-industrial-optical-inspection}.
+    
+    \item GONZALEZ, Rafael C.; WOODS, Richard E. \textbf{Processamento Digital de Imagens}. 4. ed. S\~{a}o Paulo: Pearson, 2018.
+    
+    \item OTSU, Nobuyuki. A Threshold Selection Method from Gray-Level Histograms. \textbf{IEEE Transactions on Systems, Man, and Cybernetics}, v. 9, n. 1, p. 62--66, 1979.
+    
+    \item CANNY, John. A Computational Approach to Edge Detection. \textbf{IEEE Transactions on Pattern Analysis and Machine Intelligence}, v. PAMI-8, n. 6, p. 679--698, 1986.
+\end{enumerate}
+
+\end{document}
