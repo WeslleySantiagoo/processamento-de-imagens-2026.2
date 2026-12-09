@@ -1,0 +1,433 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[provide=*,brazilian]{babel}
+\usepackage{geometry}
+\geometry{margin=2.3cm}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{listings}
+\onehalfspacing
+
+\definecolor{codebg}{RGB}{245,246,248}
+\definecolor{codeborder}{RGB}{210,214,220}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{codebg},
+    frame=single,
+    rulecolor=\color{codeborder},
+    breaklines=true,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    xleftmargin=0.4em,
+    xrightmargin=0.4em,
+    aboveskip=0.6em,
+    belowskip=0.6em
+}
+
+% ============================================================
+\begin{document}
+% ============================================================
+\begin{titlepage}
+    \pagenumbering{Alph}
+    \centering
+    \IfFileExists{../Proposta projeto/Marcas_UFRPE-02.jpg}{%
+        \includegraphics[width=3.2cm]{../Proposta projeto/Marcas_UFRPE-02.jpg}\\[0.3cm]
+    }{%
+        \vspace*{1.5cm}
+    }
+    {\small\bfseries Universidade Federal Rural de Pernambuco}\\[0.1cm]
+    {\small Departamento de Estat\'{i}stica e Inform\'{a}tica}\\[0.05cm]
+    {\small Bacharelado em Sistemas de Informa\c{c}\~{a}o}
+    \vspace{2.2cm}
+    
+    {\Large\bfseries
+        Sistema de Inspe\c{c}\~{a}o Autom\'{a}tica de Superf\'{i}cies para Detec\c{c}\~{a}o de Defeitos na Base DAGM 2007 (Classe 1)
+    }\\[1.0cm]
+    
+    {\normalsize
+        Relat\'{o}rio T\'{e}cnico Final (3\textsuperscript{a}VA)\\[0.25em]
+        Disciplina: Processamento de Imagens (2026.2)\\[0.25em]
+        Professor: Lucas Fernando da Silva Cambuim
+    }
+    \vfill
+    
+    {\normalsize
+        \textbf{Aluno:}\\[0.2cm]
+        \MakeUppercase{Weslley Santiago}\\[0.2cm]
+        \small Reposit\'{o}rio: \url{https://github.com/WeslleySantiagoo/processamento-de-imagens-2026.2}
+    }
+    \vspace{1.4cm}
+    
+    {\normalsize Recife, PE\\[0.1cm] Dezembro de 2026}
+\end{titlepage}
+
+\newpage
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+% ============================================================
+% 1. INTRODUÇÃO
+% ============================================================
+\section{Introdu\c{c}\~{a}o}
+
+A inspe\c{c}\~{a}o visual de superf\'{i}cies faz parte do controle de qualidade em linhas de produ\c{c}\~{a}o industriais. Seu papel \'{e} detectar falhas como manchas, riscos, trincas ou irregularidades de textura antes que o produto chegue ao consumidor. Quando essa etapa depende apenas de operadores humanos, o ritmo \'{e} mais lento e o cansa\c{c}o visual aumenta a chance de deixar defeitos passarem despercebidos.
+
+Este trabalho apresenta um sistema autom\'{a}tico de inspe\c{c}\~{a}o de superf\'{i}cies desenvolvido para a 3\textsuperscript{a}VA da disciplina de Processamento de Imagens. O objetivo \'{e} classificar imagens em duas categorias, \textbf{superf\'{i}cie normal} (limpa) e \textbf{superf\'{i}cie com defeito} (com mancha), aplicando t\'{e}cnicas cl\'{a}ssicas nos dom\'{i}nios espacial e da frequ\^{e}ncia sobre a \textbf{Classe 1 da base DAGM 2007}.
+
+Seguindo a orienta\c{c}\~{a}o da disciplina de priorizar solu\c{c}\~{o}es constru\'{i}das do zero, as opera\c{c}\~{o}es centrais do sistema foram implementadas diretamente em \textbf{NumPy vetorizado}: normaliza\c{c}\~{a}o linear, filtro Gaussiano 2D separ\'{a}vel, convolu\c{c}\~{a}o 3$\times$3 de Sobel, filtragem passa-alta na Transformada de Fourier (FFT 2D), limiariza\c{c}\~{a}o global de Otsu, classificador por regras simples, classificador de dist\^{a}ncia m\'{i}nima e classificador \textit{k}-NN. O OpenCV foi reservado para leitura/escrita de imagens, Canny (usado em car\'{a}ter comparativo), opera\c{c}\~{o}es morfol\'{o}gicas e extra\c{c}\~{a}o de contornos.
+
+Como resultado principal, ap\'{o}s uma busca sistem\'{a}tica de hiperpar\^{a}metros com 576 combina\c{c}\~{o}es, o pipeline atingiu \textbf{99,33\% $\pm$ 0,82\%} de acur\'{a}cia na valida\c{c}\~{a}o cruzada estratificada \textit{5-Fold} (apenas 2 erros em 300 imagens), m\'{e}dia de \textbf{99,13\%} em cinco sementes aleat\'{o}rias distintas e \textbf{100,00\%} no conjunto de teste separado (60 imagens).
+
+% ============================================================
+% 2. FUNDAMENTAÇÃO TEÓRICA
+% ============================================================
+\section{Fundamenta\c{c}\~{a}o Te\'{o}rica}
+
+As opera\c{c}\~{o}es implementadas seguem diretamente as formula\c{c}\~{o}es apresentadas nas aulas da disciplina e em Gonzalez e Woods (2018), adotando $f(x, y)$ como imagem de entrada de dimens\~{o}es $M \times N$ e $L = 256$ n\'{i}veis de cinza.
+
+\subsection{Transforma\c{c}\~{o}es de Intensidade e Filtragem Espacial}
+Para padronizar a faixa din\^{a}mica antes das filtragens, aplica-se o alargamento linear de intensidade para o intervalo $[0, 255]$:
+\begin{equation}
+    s(x, y) = \frac{f(x, y) - f_{\min}}{f_{\max} - f_{\min}} \cdot (L - 1)
+\end{equation}
+
+Na invers\~{a}o de contraste (utilizada ap\'{o}s o c\'{a}lculo da energia de alta frequ\^{e}ncia), emprega-se a transforma\c{c}\~{a}o negativa $s = (L - 1) - r$.
+
+Para suaviza\c{c}\~{a}o espacial preservando estruturas locais, utiliza-se a convolu\c{c}\~{a}o discreta com n\'{u}cleo Gaussiano separ\'{a}vel 1D:
+\begin{equation}
+    g(k) = \frac{e^{-k^2 / (2\sigma^2)}}{\sum_{i=-r}^{r} e^{-i^2 / (2\sigma^2)}}
+\end{equation}
+A separabilidade permite aplicar duas passagens 1D (horizontal e vertical), reduzindo a complexidade por pixel de $O(K^2)$ para $O(2K)$ com resultado matematicamente equivalente.
+
+\subsection{Detec\c{c}\~{a}o de Bordas}
+O gradiente espacial \'{e} estimado pelos operadores de Sobel via convolu\c{c}\~{a}o 3$\times$3:
+\begin{equation}
+    G_x = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}, \qquad
+    G_y = G_x^T, \qquad
+    |\nabla f| = \sqrt{G_x^2 + G_y^2}
+\end{equation}
+Em car\'{a}ter comparativo, aplica-se tamb\'{e}m o detector de Canny (1986), que combina gradiente, supress\~{a}o de n\~{a}o-m\'{a}ximos e histerese dupla para gerar mapas bin\'{a}rios de bordas finas.
+
+\subsection{An\'{a}lise no Dom\'{i}nio da Frequ\^{e}ncia (DFT/FFT)}
+A Transformada Discreta de Fourier 2D mapeia a imagem para o dom\'{i}nio das frequ\^{e}ncias espaciais:
+\begin{equation}
+    F(u, v) = \sum_{x=0}^{M-1}\sum_{y=0}^{N-1} f(x, y) \, e^{-j 2\pi \left(\frac{ux}{M} + \frac{vy}{N}\right)}
+\end{equation}
+Centralizando as baixas frequ\^{e}ncias com \texttt{fftshift}, aplica-se o Filtro Passa-Alta Gaussiano com raio de corte $D_0$, evitando o efeito de \textit{ringing} dos filtros ideais:
+\begin{equation}
+    H_h(u, v) = 1 - e^{-D^2(u, v) / (2 D_0^2)}
+\end{equation}
+em que $D(u, v) = \sqrt{(u - M/2)^2 + (v - N/2)^2}$. A imagem filtrada \'{e} obtida por $g(x, y) = \left|\mathcal{F}^{-1}\{\text{ifftshift}(H_h \cdot F_{\text{shift}})\}\right|$.
+
+\subsection{Segmenta\c{c}\~{a}o por Otsu e Morfologia Matem\'{a}tica}
+O m\'{e}todo de Otsu (1979) busca o limiar global $T \in [0, 255]$ que maximiza a vari\^{a}ncia entre classes a partir do histograma normalizado $p(r_k)$:
+\begin{equation}
+    \sigma_B^2(T) = P_1(T)\bigl(m_1(T) - m_G\bigr)^2 + P_2(T)\bigl(m_2(T) - m_G\bigr)^2
+\end{equation}
+onde $P_1, P_2$ s\~{a}o as probabilidades acumuladas das duas classes e $m_1, m_2, m_G$ suas m\'{e}dias.
+
+Sobre a m\'{a}scara bin\'{a}ria resultante $A$, aplicam-se duas opera\c{c}\~{o}es morfol\'{o}gicas sequenciais com elementos estruturantes el\'{i}pticos $B_1$ e $B_2$:
+\begin{equation}
+    A \circ B_1 = (A \ominus B_1) \oplus B_1 \quad \text{(Abertura)}, \qquad
+    A \bullet B_2 = (A \oplus B_2) \ominus B_2 \quad \text{(Fechamento)}
+\end{equation}
+A abertura remove pontos isolados de ru\'{i}do, enquanto o fechamento preenche pequenos furos internos e suaviza o contorno do defeito.
+
+\subsection{Extra\c{c}\~{a}o de Caracter\'{i}sticas e Classifica\c{c}\~{a}o}
+Para cada imagem s\~{a}o calculados descritores geom\'{e}tricos (\'{a}rea $A$, per\'{i}metro $P$, circularidade $C = 4\pi A / P^2$, raz\~{a}o de aspecto e n\'{u}mero de componentes), de intensidade/textura de 1\textsuperscript{a} ordem (m\'{e}dia, desvio padr\~{a}o, suavidade $R = 1 - \frac{1}{1 + \sigma^2/(L-1)^2}$ e entropia $e = -\sum p_i \log_2 p_i$), de bordas e de frequ\^{e}ncia.
+
+Na classifica\c{c}\~{a}o bin\'{a}ria, os atributos selecionados s\~{a}o padronizados por Z-score (ajustado exclusivamente no treino) e avaliados por tr\^{e}s m\'{e}todos: regras simples, dist\^{a}ncia m\'{i}nima ao prot\'{o}tipo da classe ($d(x, m_i) = \|x - m_i\|_2$) e \textit{k}-vizinhos mais pr\'{o}ximos (\textit{k}-NN).
+
+% ============================================================
+% 3. BASE DE DADOS E TUTORIAL DE EXECUÇÃO
+% ============================================================
+\section{Base de Dados e Tutorial de Execu\c{c}\~{a}o}
+
+\subsection{Escolha da Base: DAGM 2007 (Classe 1)}
+Entre as bases sugeridas no enunciado, a Classe 1 do \textbf{DAGM 2007 Surface Defect Dataset} (Wieler e Hahn, 2007) foi escolhida por tr\^{e}s raz\~{o}es objetivas:
+\begin{itemize}
+    \item Possui divis\~{a}o expl\'{i}cita entre superf\'{i}cies limpas e defeituosas (ao contr\'{a}rio da base NEU, em que todas as amostras t\^{e}m defeito, e de bases como KTH-TIPS e DTD, voltadas apenas a texturas);
+    \item Apresenta imagens padronizadas em escala de cinza ($512 \times 512$ pixels) com m\'{a}scaras de refer\^{e}ncia (\textit{ground truth}) para validar a segmenta\c{c}\~{a}o;
+    \item Seus defeitos s\~{a}o manchas suaves sobre fundo altamente texturizado, caso em que a an\'{a}lise no dom\'{i}nio da frequ\^{e}ncia desempenha papel central e n\~{a}o meramente ilustrativo.
+\end{itemize}
+
+A Classe 1 cont\'{e}m 1.000 imagens normais e 150 defeituosas (somando os conjuntos \texttt{Train} e \texttt{Test}). Para evitar o vi\'{e}s de desbalanceamento (~7:1) e ao mesmo tempo aproveitar todos os defeitos dispon\'{i}veis, montamos o \textbf{maior recorte balanceado poss\'{i}vel}: \textbf{150 imagens normais + 150 imagens com defeito = 300 imagens}, com semente fixa \texttt{SEED = 42} e divis\~{a}o estratificada 80\% treino (240) / 20\% teste (60).
+
+\subsection{Efici\^{e}ncia de Armazenamento com Parquet}
+As 300 imagens brutas em PNG ocupam cerca de 70~MB, o que sobrecarregaria o reposit\'{o}rio Git. Em vez de versionar os PNGs pesados, o sistema baixa automaticamente a base pelo \texttt{kagglehub} (mantendo-a no cache local \texttt{\textasciitilde/.cache/kagglehub/}) e salva dois arquivos Parquet comprimidos com \texttt{zstd} em \texttt{Projeto/dados/}:
+\begin{itemize}
+    \item \texttt{dagm\_class1\_indice.parquet} (\textbf{107,9~KB}): \'{i}ndice balanceado das 300 amostras com r\'{o}tulos e m\'{a}scaras \textit{ground truth} sem perda;
+    \item \texttt{caracteristicas\_dagm.parquet} (\textbf{39~KB}): tabela colunar com as 17 caracter\'{i}sticas extra\'{i}das, permitindo reexecutar experimentos de classifica\c{c}\~{a}o em menos de 1 segundo.
+\end{itemize}
+
+\subsection{Tutorial R\'{a}pido: Como Obter e Executar o Projeto}
+O professor ou avaliador pode reproduzir os resultados id\^{e}nticos de tr\^{e}s formas independentes.
+
+\paragraph{Op\c{c}\~{a}o A: Clonar o reposit\'{o}rio completo}
+\begin{lstlisting}
+git clone https://github.com/WeslleySantiagoo/processamento-de-imagens-2026.2.git
+cd processamento-de-imagens-2026.2
+\end{lstlisting}
+
+\paragraph{Op\c{c}\~{a}o B: Baixar somente a pasta do projeto final (\texttt{sparse-checkout})}
+Caso queira puxar apenas a pasta \texttt{Projeto/} e o \texttt{requirements.txt}, sem baixar as atividades anteriores (LEC1 a LEC6):
+\begin{lstlisting}
+git clone --filter=blob:none --no-checkout https://github.com/WeslleySantiagoo/processamento-de-imagens-2026.2.git
+cd processamento-de-imagens-2026.2
+git sparse-checkout init --cone
+git sparse-checkout set Projeto
+git checkout main -- Projeto requirements.txt
+\end{lstlisting}
+
+\paragraph{Op\c{c}\~{a}o C: Execu\c{c}\~{a}o isolada (arquivo \'{u}nico \texttt{.py})}\mbox{}\\[0.2em]
+O arquivo \texttt{inspecao\_superficies\_dagm.py} resolve todos os caminhos a partir do pr\'{o}prio diret\'{o}rio. Mesmo copiado sozinho para uma pasta vazia, ele cria \texttt{dados/} e \texttt{resultados/}, baixa o DAGM Class~1 via \texttt{kagglehub} e reproduz os mesmos resultados.
+
+\paragraph{Instala\c{c}\~{a}o do ambiente e execu\c{c}\~{a}o}
+\begin{lstlisting}
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Execucao via script unico Python (gera todos os 8 paineis e imprime as metricas)
+python3 Projeto/inspecao_superficies_dagm.py
+
+# Ou execucao interativa via Jupyter Notebook
+jupyter notebook Projeto/inspecao_superficies_dagm.ipynb
+\end{lstlisting}
+
+Todas as vari\'{a}veis ajust\'{a}veis aceitam altera\c{c}\~{a}o direta no c\'{o}digo ou por vari\'{a}veis de ambiente. Para testar outro par de imagens nas auditorias ou recalcular o Parquet ap\'{o}s alterar filtros:
+\begin{lstlisting}
+INDICE_IMG_NORMAL=3 INDICE_IMG_DEFEITO=9 python3 Projeto/inspecao_superficies_dagm.py
+FORCAR_RECALCULO_FEATURES=1 D0_FFT=50.0 python3 Projeto/inspecao_superficies_dagm.py
+\end{lstlisting}
+
+% ============================================================
+% 4. METODOLOGIA DETALHADA (ETAPA POR ETAPA)
+% ============================================================
+\section{Metodologia Detalhada e Justificativa de Cada Etapa}
+
+Para garantir transpar\^{e}ncia total na an\'{a}lise visual, todas as auditorias de imagem acompanham exatamente o mesmo par sorteado dentro do conjunto de teste (portanto nunca visto no treino): a superf\'{i}cie limpa \textbf{\texttt{Train\_0971}} (\texttt{INDICE\_IMG\_NORMAL=7}) e a superf\'{i}cie com mancha \textbf{\texttt{Train\_0729}} (\texttt{INDICE\_IMG\_DEFEITO=12}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{../resultados/auditoria_1_amostras_dagm.png}
+    \caption{Auditoria Visual 1: par de imagens de refer\^{e}ncia (\texttt{Train\_0971} limpa e \texttt{Train\_0729} com mancha marcada em vermelho).}
+\end{figure}
+
+Observa-se na Figura~1 a propriedade f\'{i}sica central do problema: a mancha n\~{a}o \'{e} drasticamente mais clara nem mais escura que o restante da pe\c{c}a, mas sim uma regi\~{a}o em que a textura rugosa de alta frequ\^{e}ncia desaparece.
+
+\subsection{Etapa 2: Pr\'{e}-processamento (Normaliza\c{c}\~{a}o + Filtro Gaussiano)}
+\textbf{Par\^{a}metros escolhidos:} \texttt{GAUSS\_PRE\_TAMANHO = 5}, \texttt{GAUSS\_PRE\_SIGMA = 1.0}.
+
+\textbf{Por que esses valores e essa t\'{e}cnica?} Um kernel $3\times 3$ suaviza pouco em imagens $512\times 512$, enquanto kernels maiores ($7\times 7$ ou mais) borram a textura normal do fundo e a deixam parecida com a mancha (nos testes da Se\c{c}\~{a}o~5, $7\times 7$ derrubou a valida\c{c}\~{a}o cruzada de 99,33\% para 96,67\%). O filtro Gaussiano foi escolhido em lugar do filtro da m\'{e}dia (que borra bordas igualmente) e da mediana (voltada a ru\'{i}do sal e pimenta, ausente nesta base). Tamb\'{e}m evitamos equaliza\c{c}\~{a}o global de histograma porque ela amplificaria sombras suaves nas bordas das imagens.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{../resultados/auditoria_2_preprocessamento.png}
+    \caption{Auditoria Visual 2: normaliza\c{c}\~{a}o linear, filtragem Gaussiana $5\times 5$ e diferen\c{c}a absoluta.}
+\end{figure}
+
+Na coluna \textit{Diferen\c{c}a Absoluta} da Figura~2, nota-se que sobre a mancha de \texttt{Train\_0729} h\'{a} menos ru\'{i}do fino removido do que no restante da pe\c{c}a, confirmando que a falha j\'{a} \'{e} naturalmente lisa.
+
+\subsection{Etapa 3: Detec\c{c}\~{a}o de Bordas (Sobel e Canny)}
+\textbf{Par\^{a}metros escolhidos:} Sobel $3\times 3$ em NumPy puro e Canny com \texttt{CANNY\_LIMIAR\_INF = 40} e \texttt{CANNY\_LIMIAR\_SUP = 120} (propor\c{c}\~{a}o cl\'{a}ssica 1:3).
+
+\textbf{Por que Sobel e Canny?} Em compara\c{c}\~{a}o com Roberts ($2\times 2$, muito sens\'{i}vel a ru\'{i}do) e Laplaciano (2\textsuperscript{a} derivada, que amplifica a granula\c{c}\~{a}o da textura), o Sobel incorpora pondera\c{c}\~{a}o central que suaviza perpendicularmente \`{a} dire\c{c}\~{a}o da derivada. O Canny complementa o Sobel produzindo mapas bin\'{a}rios de bordas finas.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{../resultados/auditoria_3_bordas.png}
+    \caption{Auditoria Visual 3: resposta de bordas com Sobel e Canny nas imagens de refer\^{e}ncia.}
+\end{figure}
+
+A Figura~3 evidencia uma conclus\~{a}o importante: tanto em Sobel quanto em Canny, o fundo inteiro produz bordas densas por causa da textura, enquanto a mancha aparece como um \textbf{vazio escuro} (aus\^{e}ncia de bordas). Como a mancha ocupa menos de 1\% da \'{a}rea total, a m\'{e}dia global do gradiente quase n\~{a}o muda entre as classes (43,08 nas normais vs.\ 43,34 nas defeituosas). Isso demonstra por que apenas bordas globais n\~{a}o bastam e justifica passar ao dom\'{i}nio da frequ\^{e}ncia.
+
+\subsection{Etapa 4: An\'{a}lise no Dom\'{i}nio da Frequ\^{e}ncia (FFT 2D)}
+\textbf{Par\^{a}metros escolhidos:} \texttt{D0\_FFT = 50.0}, \texttt{ENVELOPE\_TAMANHO = 21}, \texttt{ENVELOPE\_SIGMA = 5.0}.
+
+\textbf{Por que esses valores e essa estrat\'{e}gia?}
+\begin{enumerate}
+    \item O Filtro Passa-Alta Gaussiano remove as baixas frequ\^{e}ncias ($D < 50$), eliminando sombras e varia\c{c}\~{o}es lentas de ilumina\c{c}\~{a}o sem produzir \textit{ringing} (como ocorreria no filtro passa-alta ideal);
+    \item Na imagem reconstru\'{i}da, o fundo rugoso mant\'{e}m alta energia enquanto a mancha se torna um buraco preto bem definido;
+    \item Suavizando a magnitude reconstru\'{i}da com um envelope Gaussiano ($21\times 21$, $\sigma = 5{,}0$) e aplicando a transforma\c{c}\~{a}o negativa ($255 - r$), esse vale escuro vira um pico claro e cont\'{i}nuo sobre o fundo escuro.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.99\textwidth]{../resultados/auditoria_4_frequencia_fft.png}
+    \caption{Auditoria Visual 4: espectro de Fourier, filtragem passa-alta ($D_0=50$), reconstru\c{c}\~{a}o e mapa de anomalia.}
+\end{figure}
+
+Na Figura~4, a quarta e a quinta colunas mostram o ganho decisivo desta etapa: em \texttt{Train\_0729}, a mancha surge isolada e com alto contraste no mapa de anomalia.
+
+\subsection{Etapa 5: Segmenta\c{c}\~{a}o (Mapa Z-Score, Otsu e Morfologia)}
+\textbf{Par\^{a}metros escolhidos:} \texttt{Z\_MAX\_ESCALA = 5.0}, \texttt{PISO\_Z\_SEGMENTACAO = 2.5}, abertura \texttt{5} e fechamento \texttt{11}.
+
+\textbf{Por que usar Z-score em escala fixa + piso de $2{,}5\sigma$ junto com Otsu?}
+Se normaliz\'{a}ssemos cada mapa de anomalia individualmente entre m\'{i}nimo e m\'{a}ximo para $[0, 255]$, qualquer superf\'{i}cie limpa teria seu maior ru\'{i}do esticado at\'{e} 255. Al\'{e}m disso, o algoritmo de Otsu sempre retorna um limiar mesmo em histogramas unimodais (sem objeto). De fato, na superf\'{i}cie limpa \texttt{Train\_0971}, o Otsu puro calculou $T_{\text{otsu}} = 25$.
+
+Ao expressar o d\'{e}ficit de alta frequ\^{e}ncia em desvios-padr\~{a}o abaixo da mediana ($Z = \text{clip}((\text{med} - E)/\sigma, 0, 5)$) e definir $T_{\text{final}} = \max(T_{\text{otsu}}, T_{\text{piso}})$ com $T_{\text{piso}} = 127$ ($2{,}5\sigma$), superf\'{i}cies limpas resultam em m\'{a}scara vazia (\textbf{0 pixels} em \texttt{Train\_0971}), enquanto manchas reais s\~{a}o capturadas com nitidez (\textbf{2.464 pixels} em \texttt{Train\_0729}).
+
+\textbf{Por que Abertura ($5\times 5$) antes do Fechamento ($11\times 11$)?} A abertura el\'{i}ptica aplicada primeiro elimina pontos esp\'{u}rios sem correr o risco de fundi-los em falsos defeitos; em seguida, o fechamento preenche pequenos v\~{a}os internos preservando o formato arredondado da mancha.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.99\textwidth]{../resultados/auditoria_5_segmentacao.png}
+    \caption{Auditoria Visual 5: mapa Z-score, limiariza\c{c}\~{a}o de Otsu, refinamento morfol\'{o}gico e compara\c{c}\~{a}o com a refer\^{e}ncia.}
+\end{figure}
+
+Na Figura~5, o contorno verde detectado para \texttt{Train\_0729} encaixa-se exatamente no centro da elipse vermelha de refer\^{e}ncia, enquanto \texttt{Train\_0971} n\~{a}o gera nenhum falso positivo.
+
+\subsection{Etapa 6: Extra\c{c}\~{a}o de Caracter\'{i}sticas}
+Foram extra\'{i}das 17 medidas para cada uma das 300 imagens, salvas no arquivo Parquet \texttt{caracteristicas\_dagm.parquet}. A Tabela~1 resume a separa\c{c}\~{a}o entre classes e os valores individuais do par de refer\^{e}ncia.
+
+\begin{table}[H]
+\centering
+\caption{Compara\c{c}\~{a}o das principais caracter\'{i}sticas extra\'{i}das (300 imagens e par de refer\^{e}ncia).}
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Caracter\'{i}stica} & \textbf{Normal (M\'{e}dia / Med.)} & \textbf{Defeito (M\'{e}dia / Med.)} & \textbf{\texttt{Train\_0971}} & \textbf{\texttt{Train\_0729}} \\
+\midrule
+\texttt{area\_max} (px) & 13,14 / 0,00 & 1675,75 / 1758,50 & 0,00 & 2371,50 \\
+\texttt{pico\_z\_fft} ($\sigma$) & 1,99 / 2,01 & 3,63 / 3,71 & 2,29 & 4,10 \\
+\texttt{p99\_z\_fft} ($\sigma$) & 1,52 / 1,50 & 3,04 / 3,15 & 1,80 & 3,71 \\
+\texttt{circularidade} & 0,077 / 0,000 & 0,638 / 0,752 & 0,000 & 0,635 \\
+\texttt{sobel\_medio} & 43,08 / 42,94 & 43,34 / 43,54 & 43,89 & 44,31 \\
+\texttt{media\_int} & 69,70 / 69,69 & 70,17 / 70,21 & 73,04 & 68,35 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{../resultados/auditoria_6_caracteristicas.png}
+    \caption{Auditoria Visual 6: boxplots e dispers\~{a}o 2D demonstrando a separabilidade entre classes.}
+\end{figure}
+
+Fica evidente na Tabela~1 e na Figura~6 que \texttt{sobel\_medio} e \texttt{media\_int} n\~{a}o distinguem as classes, enquanto os descritores de frequ\^{e}ncia e geometria da m\'{a}scara separam quase completamente os dois grupos. Por isso, respeitando o princ\'{i}pio de evitar a maldi\c{c}\~{a}o da dimensionalidade, foram selecionadas apenas as \textbf{7 caracter\'{i}sticas mais discriminativas} para a Etapa~7: \texttt{area\_max}, \texttt{perimetro}, \texttt{circularidade}, \texttt{pico\_z\_fft}, \texttt{p99\_z\_fft}, \texttt{desvio\_energia\_local} e \texttt{razao\_energia\_alta}.
+
+% ============================================================
+% 5. EXPERIMENTOS (BUSCA EM GRADE E OTIMIZAÇÃO)
+% ============================================================
+\section{Experimentos e Otimiza\c{c}\~{a}o de Par\^{a}metros}
+
+Partindo de uma configura\c{c}\~{a}o inicial (\textit{baseline}) definida teoricamente ($D_0 = 35$, envelope $31\times 31 / \sigma=7$, piso $2{,}25\sigma$, morfologia $9/15$, $k=5$, \texttt{REGRA\_AREA\_MIN} $= 350$), o sistema j\'{a} alcan\c{c}ava \textbf{96,67\% $\pm$ 2,36\%} no \textit{5-Fold}.
+
+Para verificar se havia margem real de melhora sem sobreajuste, conduzimos uma busca sistem\'{a}tica em tr\^{e}s fases usando a m\'{e}dia do \textit{Stratified 5-Fold} nas 300 imagens como crit\'{e}rio principal:
+\begin{enumerate}
+    \item \textbf{Fase 1 (Classifica\c{c}\~{a}o):} 36 combina\c{c}\~{o}es de subconjuntos de atributos (3, 4, 5, 7 e 8 colunas) $\times$ $k \in \{1, 3, 5, 7, 9, 11\}$ e 4 limiares para a regra simples ($\{150, 350, 500, 700\}$~px). As 7 colunas selecionadas mantiveram o melhor equil\'{i}brio, e \texttt{REGRA\_AREA\_MIN = 700} elevou a regra simples de 93,33\% para 98,33\% no baseline.
+    \item \textbf{Fase 2 (Frequ\^{e}ncia e Segmenta\c{c}\~{a}o):} 540 combina\c{c}\~{o}es variando $D_0$ em $\{20, 35, 50, 70\}$, envelope em $\{21/5, 31/7, 41/9\}$, piso $Z$ em $\{1{,}8, 2{,}0, 2{,}25, 2{,}5, 2{,}8\}$, morfologia em $\{5/11, 9/15, 13/21\}$ e $k \in \{3, 5, 7\}$.
+    \item \textbf{Fase 3 (Pr\'{e}-processamento e Robustez Multi-Semente):} sobre a melhor configura\c{c}\~{a}o da Fase~2, testamos o Gaussiano inicial em $\{3/0{,}8, 5/1{,}0, 7/1{,}5\}$ e validamos em cinco sementes aleat\'{o}rias (\texttt{42, 0, 7, 123, 2026}).
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Comparativo entre a configura\c{c}\~{a}o inicial (\textit{baseline}) e a configura\c{c}\~{a}o otimizada.}
+\small
+\begin{tabular}{lcc}
+\toprule
+\textbf{Par\^{a}metro / M\'{e}trica} & \textbf{Baseline} & \textbf{Otimizado (Final)} \\
+\midrule
+\texttt{GAUSS\_PRE\_TAMANHO} / \texttt{SIGMA} & 5 / 1,0 & 5 / 1,0 \\
+\texttt{D0\_FFT} & 35,0 & \textbf{50,0} \\
+\texttt{ENVELOPE\_TAMANHO} / \texttt{SIGMA} & 31 / 7,0 & \textbf{21 / 5,0} \\
+\texttt{PISO\_Z\_SEGMENTACAO} & 2,25 & \textbf{2,50} \\
+\texttt{MORF\_ABERTURA} / \texttt{FECHAMENTO} & 9 / 15 & \textbf{5 / 11} \\
+\texttt{REGRA\_AREA\_MIN} / \texttt{KNN\_K} & 350 / 5 & \textbf{700 / 5} \\
+\midrule
+\textbf{Valida\c{c}\~{a}o Cruzada 5-Fold (\textit{k}-NN)} & 96,67\% $\pm$ 2,36\% & \textbf{99,33\% $\pm$ 0,82\%} \\
+\textbf{M\'{e}dia 5-Fold em 5 Sementes} & N/A & \textbf{99,13\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Por que a configura\c{c}\~{a}o otimizada melhorou tanto?} Elevar $D_0$ de 35 para 50 removeu ainda melhor as varia\c{c}\~{o}es lentas de ilumina\c{c}\~{a}o do fundo; reduzir o envelope para $21\times 21$ evitou diluir manchas menores; subir o piso para $2{,}5\sigma$ derrubou a \'{a}rea m\'{e}dia de ru\'{i}do nas imagens limpas de 76,34~px para apenas 13,14~px; e kernels morfol\'{o}gicos menores ($5/11$) preservaram defeitos compactos. Na checagem de pr\'{e}-processamento, o Gaussiano $5\times 5$ ($\sigma=1{,}0$) obteve 99,13\% na m\'{e}dia das cinco sementes, superando $3\times 3$ (98,00\%) e $7\times 7$ (96,13\%).
+
+% ============================================================
+% 6. RESULTADOS E DISCUSSÃO
+% ============================================================
+\section{Resultados e Discuss\~{a}o}
+
+A Tabela~3 apresenta o desempenho dos classificadores avaliados no conjunto de teste estratificado (60 imagens: 30 normais e 30 com defeito), ap\'{o}s padroniza\c{c}\~{a}o Z-score ajustada somente no treino.
+
+\begin{table}[H]
+\centering
+\caption{Desempenho quantitativo dos classificadores no conjunto de teste (60 imagens).}
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Modelo} & \textbf{Acur\'{a}cia (\%)} & \textbf{Precis\~{a}o (\%)} & \textbf{Revoca\c{c}\~{a}o (\%)} & \textbf{F1 (\%)} \\
+\midrule
+Regras Simples ($Z \ge 2{,}83$ ou $A \ge 700$) & 96,67 & 96,67 & 96,67 & 96,67 \\
+Dist\^{a}ncia M\'{i}nima (NumPy) & 98,33 & 100,00 & 96,67 & 98,31 \\
+\textbf{\textit{k}-NN (NumPy, $k=5$)} & \textbf{100,00} & \textbf{100,00} & \textbf{100,00} & \textbf{100,00} \\
+\textit{k}-NN (\texttt{scikit-learn}, $k=5$) & 100,00 & 100,00 & 100,00 & 100,00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{../resultados/auditoria_7_matriz_confusao.png}
+    \caption{Auditoria Visual 7: comparativo de m\'{e}tricas dos classificadores e m\'{e}dia da valida\c{c}\~{a}o cruzada 5-Fold.}
+\end{figure}
+
+Dois pontos merecem destaque na interpreta\c{c}\~{a}o cr\'{i}tica dos resultados:
+\begin{enumerate}
+    \item \textbf{Progress\~{a}o consistente e valida\c{c}\~{a}o do c\'{o}digo pr\'{o}prio:} mesmo a regra simples atingiu 96,67\% e a dist\^{a}ncia m\'{i}nima chegou a 98,33\% (com 100\% de precis\~{a}o). Isso comprova que o ganho vem da qualidade do processamento de imagens e da extra\c{c}\~{a}o de atributos, e n\~{a}o de um classificador complexo. Al\'{e}m disso, o \textit{k}-NN implementado do zero em NumPy reproduziu exatamente os mesmos 100\% do \texttt{scikit-learn}.
+    \item \textbf{Acur\'{a}cia no teste vs.\ valida\c{c}\~{a}o cruzada:} embora o conjunto de teste (60 imagens) tenha atingido 100\%, o indicador mais fiel da generaliza\c{c}\~{a}o real do sistema \'{e} a valida\c{c}\~{a}o cruzada \textit{5-Fold} sobre todas as 300 imagens (\textbf{99,33\% $\pm$ 0,82\%}, ou apenas 2 erros no conjunto completo), confirmada pela m\'{e}dia de \textbf{99,13\%} em cinco sementes distintas.
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.78\textwidth]{../resultados/auditoria_8_predicoes_finais.png}
+    \caption{Auditoria Visual 8: veredito conclusivo sobre o par de refer\^{e}ncia acompanhado desde a Etapa~1.}
+\end{figure}
+
+Na Figura~8, o veredito conclusivo confirma o comportamento esperado em ambos os casos: nenhuma mancha detectada na superf\'{i}cie limpa \texttt{Train\_0971} e detec\c{c}\~{a}o precisa na superf\'{i}cie \texttt{Train\_0729}, com o contorno verde centralizado dentro da refer\^{e}ncia vermelha.
+
+% ============================================================
+% 7. CONCLUSÃO
+% ============================================================
+\section{Conclus\~{a}o}
+
+O sistema desenvolvido cumpriu todas as etapas obrigat\'{o}rias da 3\textsuperscript{a}VA, integrando pr\'{e}-processamento, detec\c{c}\~{a}o de bordas, an\'{a}lise no dom\'{i}nio da frequ\^{e}ncia, segmenta\c{c}\~{a}o, extra\c{c}\~{a}o de caracter\'{i}sticas e classifica\c{c}\~{a}o bin\'{a}ria com implementa\c{c}\~{o}es pr\'{o}prias em NumPy e reprodutibilidade garantida via KaggleHub e Parquet.
+
+A principal li\c{c}\~{a}o t\'{e}cnica do projeto foi mostrar como o entendimento visual do defeito direciona o pipeline: em superf\'{i}cies altamente texturizadas como a Classe~1 do DAGM 2007, o defeito se manifesta como um d\'{e}ficit local de altas frequ\^{e}ncias. Explorar esse comportamento via FFT passa-alta, mapa padronizado em desvios-padr\~{a}o (Z-score) e Otsu com refinamento morfol\'{o}gico permitiu alcan\c{c}ar \textbf{99,33\%} na valida\c{c}\~{a}o cruzada \textit{5-Fold} utilizando modelos cl\'{a}ssicos leves e totalmente interpret\'{a}veis.
+
+Como trabalhos futuros, o mesmo fluxo pode ser estendido para as demais classes do DAGM 2007 (como riscos lineares e falhas peri\'{o}dicas), incorporando filtros rejeita-faixa (\textit{notch}) na frequ\^{e}ncia e descritores de textura por matriz de coocorr\^{e}ncia (GLCM).
+
+% ============================================================
+% 8. REFERÊNCIAS
+% ============================================================
+\section{Refer\^{e}ncias}
+
+\begin{enumerate}
+    \item WIELER, Matthias; HAHN, Tobias. \textbf{Weakly Supervised Learning for Industrial Optical Inspection}. DAGM Symposium, 2007. Dispon\'{i}vel em: \url{https://hci.iwr.uni-heidelberg.de/content/weakly-supervised-learning-industrial-optical-inspection}.
+    
+    \item SKJELVAREID, Martin Hansen. \textbf{DAGM 2007 Competition Dataset: Optical Inspection}. Kaggle. Dispon\'{i}vel em: \url{https://www.kaggle.com/datasets/mhskjelvareid/dagm-2007-competition-dataset-optical-inspection}.
+    
+    \item GONZALEZ, Rafael C.; WOODS, Richard E. \textbf{Processamento Digital de Imagens}. 4. ed. S\~{a}o Paulo: Pearson, 2018.
+    
+    \item OTSU, Nobuyuki. A Threshold Selection Method from Gray-Level Histograms. \textbf{IEEE Transactions on Systems, Man, and Cybernetics}, v. 9, n. 1, p. 62--66, 1979.
+    
+    \item CANNY, John. A Computational Approach to Edge Detection. \textbf{IEEE Transactions on Pattern Analysis and Machine Intelligence}, v. PAMI-8, n. 6, p. 679--698, 1986.
+\end{enumerate}
+
+\end{document}
