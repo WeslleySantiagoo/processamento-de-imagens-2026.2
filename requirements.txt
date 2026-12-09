@@ -5,4 +5,5 @@ pandas
 pyarrow
 scipy
 scikit-learn
+kagglehub
 ipykernel
