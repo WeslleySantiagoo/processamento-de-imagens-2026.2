@@ -22,6 +22,7 @@ Variáveis de ambiente opcionais (exemplos):
 
 import os
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 import cv2
 import kagglehub
 import matplotlib
@@ -169,30 +170,50 @@ def plotar_comparacao_etapa(
 
 
 # =====================================================================
-# ETAPA 1: AQUISIÇÃO DOS DADOS (KAGGLEHUB) E PARQUET
+# ETAPA 1: AQUISIÇÃO DOS DADOS (KAGGLEHUB SELETIVO) E PARQUET
 # =====================================================================
-def localizar_ou_baixar_dagm_class1():
-    """Localiza a pasta Class1 no cache do kagglehub ou baixa o dataset automaticamente."""
-    cache_padrao = (
+def caminho_cache_dagm_class1():
+    """Retorna o diretório local da Class1 no cache do kagglehub."""
+    return (
         Path.home()
         / ".cache/kagglehub/datasets"
         / DATASET_KAGGLE_ID
         / "versions/1/DAGM_KaggleUpload"
         / CLASSE_ALVO
     )
-    if cache_padrao.exists():
-        return cache_padrao
 
-    raiz_download = Path(kagglehub.dataset_download(DATASET_KAGGLE_ID))
-    for candidato in [raiz_download / "DAGM_KaggleUpload" / CLASSE_ALVO, raiz_download / CLASSE_ALVO]:
-        if candidato.exists():
-            return candidato
-    raise FileNotFoundError(f"Pasta {CLASSE_ALVO} não encontrada em {raiz_download}")
+
+def baixar_arquivo_dagm(caminho_relativo):
+    """Baixa sob demanda apenas um arquivo específico da Class1 via kagglehub."""
+    destino = caminho_cache_dagm_class1() / caminho_relativo
+    if destino.exists():
+        return destino
+    subpath = f"DAGM_KaggleUpload/{CLASSE_ALVO}/{caminho_relativo}"
+    return Path(kagglehub.dataset_download(DATASET_KAGGLE_ID, path=subpath))
+
+
+def baixar_lote_dagm(caminhos_relativos, max_workers=8):
+    """Baixa em paralelo apenas os arquivos da Class1 que ainda não estão em cache."""
+    base = caminho_cache_dagm_class1()
+    faltantes = [c for c in caminhos_relativos if not (base / c).exists()]
+    if not faltantes:
+        return
+    print(f"Baixando {len(faltantes)} arquivo(s) da {CLASSE_ALVO} via KaggleHub (download seletivo)...")
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        list(pool.map(baixar_arquivo_dagm, faltantes))
+
+
+def localizar_ou_baixar_dagm_class1():
+    """Retorna a pasta local da Class1 sem baixar o dataset completo (~5 GB)."""
+    return caminho_cache_dagm_class1()
 
 
 def carregar_imagem_dagm(pasta_class1, row):
-    """Lê a imagem 512x512 em escala de cinza a partir do cache local do KaggleHub."""
-    caminho = pasta_class1 / row["split_origem"] / row["nome_arquivo"]
+    """Lê a imagem 512x512 em escala de cinza, baixando-a sob demanda se necessário."""
+    rel = f"{row['split_origem']}/{row['nome_arquivo']}"
+    caminho = pasta_class1 / rel
+    if not caminho.exists():
+        caminho = baixar_arquivo_dagm(rel)
     img = cv2.imread(str(caminho), cv2.IMREAD_GRAYSCALE)
     if img is None:
         raise FileNotFoundError(f"Imagem não encontrada: {caminho}")
@@ -205,15 +226,16 @@ def construir_ou_carregar_indice_parquet(pasta_class1):
         df_existente = pd.read_parquet(ARQ_INDICE_PARQUET)
         tam_kb = ARQ_INDICE_PARQUET.stat().st_size / 1024
         print(f"Parquet carregado: {ARQ_INDICE_PARQUET.name} | {len(df_existente)} imagens | {tam_kb:.1f} KB")
+        caminhos = [f"{r.split_origem}/{r.nome_arquivo}" for r in df_existente.itertuples(index=False)]
+        baixar_lote_dagm(caminhos)
         return df_existente
 
     registros_normais, registros_defeito = [], []
     for split in ["Train", "Test"]:
-        pasta_split = pasta_class1 / split
-        pasta_label = pasta_split / "Label"
+        arq_labels = baixar_arquivo_dagm(f"{split}/Label/Labels.txt")
         linhas = [
             l.strip().split("\t")
-            for l in (pasta_label / "Labels.txt").read_text(encoding="utf-8").splitlines()[1:]
+            for l in arq_labels.read_text(encoding="utf-8").splitlines()[1:]
             if l.strip()
         ]
         for cols in linhas:
@@ -226,7 +248,7 @@ def construir_ou_carregar_indice_parquet(pasta_class1):
                 "nome_arquivo": nome_img,
                 "tem_defeito": tem_defeito,
                 "classe": "Com Defeito" if tem_defeito == 1 else "Normal",
-                "caminho_mask": str(pasta_label / nome_mask) if nome_mask else "",
+                "rel_mask": f"{split}/Label/{nome_mask}" if nome_mask else "",
             }
             (registros_defeito if tem_defeito == 1 else registros_normais).append(item)
 
@@ -235,11 +257,17 @@ def construir_ou_carregar_indice_parquet(pasta_class1):
     idx_norm = sorted(rng.choice(len(registros_normais), size=n_max, replace=False))
     selecionados = [registros_normais[i] for i in idx_norm] + registros_defeito[:n_max]
 
+    caminhos_para_baixar = [f"{it['split_origem']}/{it['nome_arquivo']}" for it in selecionados]
+    caminhos_para_baixar += [it["rel_mask"] for it in selecionados if it["rel_mask"]]
+    baixar_lote_dagm(caminhos_para_baixar)
+
     linhas_parquet = []
     for item in selecionados:
-        img = cv2.imread(str(pasta_class1 / item["split_origem"] / item["nome_arquivo"]), cv2.IMREAD_GRAYSCALE)
-        if item["caminho_mask"]:
-            mk = (cv2.imread(item["caminho_mask"], cv2.IMREAD_GRAYSCALE) > 0).astype(np.uint8) * 255
+        arq_img = baixar_arquivo_dagm(f"{item['split_origem']}/{item['nome_arquivo']}")
+        img = cv2.imread(str(arq_img), cv2.IMREAD_GRAYSCALE)
+        if item["rel_mask"]:
+            arq_mask = baixar_arquivo_dagm(item["rel_mask"])
+            mk = (cv2.imread(str(arq_mask), cv2.IMREAD_GRAYSCALE) > 0).astype(np.uint8) * 255
         else:
             mk = np.zeros_like(img, dtype=np.uint8)
         linhas_parquet.append({
