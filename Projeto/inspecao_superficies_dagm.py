@@ -17,7 +17,7 @@ Uso básico:
 Variáveis de ambiente opcionais (exemplos):
     INDICE_IMG_NORMAL=7 INDICE_IMG_DEFEITO=12 python Projeto/inspecao_superficies_dagm.py
     FORCAR_RECALCULO_FEATURES=1 D0_FFT=50.0 python Projeto/inspecao_superficies_dagm.py
-    EXIBIR_GRAFICOS=1 python Projeto/inspecao_superficies_dagm.py
+    EXIBIR_GRAFICOS=0 python Projeto/inspecao_superficies_dagm.py  # modo sem janelas
 """
 
 import os
@@ -27,8 +27,8 @@ import cv2
 import kagglehub
 import matplotlib
 
-# Por padrão salva os painéis sem travar o terminal; defina EXIBIR_GRAFICOS=1 para abrir janelas
-EXIBIR_GRAFICOS = os.getenv("EXIBIR_GRAFICOS", "0") == "1"
+# Por padrão exibe os painéis durante a execução; defina EXIBIR_GRAFICOS=0 para apenas salvar sem abrir janelas
+EXIBIR_GRAFICOS = os.getenv("EXIBIR_GRAFICOS", "1") == "1"
 if not EXIBIR_GRAFICOS:
     matplotlib.use("Agg")
 
