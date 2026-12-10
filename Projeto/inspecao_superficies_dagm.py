@@ -4,12 +4,12 @@
 Script único e autossuficiente que replica integralmente o notebook
 `inspecao_superficies_dagm.ipynb`, executando todas as etapas exigidas na 3ªVA:
   1. Aquisição via KaggleHub e persistência compacta em Parquet (recorte balanceado máximo)
-  2. Pré-processamento (Normalização linear + Filtro Gaussiano 2D separável em NumPy)
-  3. Detecção de bordas (Sobel em NumPy + comparativo com Canny)
-  4. Análise no domínio da frequência (FFT 2D + Filtro Passa-Alta Gaussiano em NumPy)
-  5. Segmentação (Mapa Z-score + Otsu em NumPy + Morfologia matemática)
+  2. Pré-processamento (Normalização linear + Filtro Gaussiano 2D separável)
+  3. Detecção de bordas (Sobel + comparativo com Canny)
+  4. Análise no domínio da frequência (FFT 2D + Filtro Passa-Alta Gaussiano)
+  5. Segmentação (Mapa Z-score + Otsu + Morfologia matemática)
   6. Extração de características e persistência em Parquet
-  7. Classificação (Regras Simples, Distância Mínima e k-NN em NumPy) e Avaliação
+  7. Classificação (Regras Simples, Distância Mínima e k-NN) e Avaliação
 
 Uso básico:
     python Projeto/inspecao_superficies_dagm.py
@@ -261,10 +261,10 @@ def construir_ou_carregar_indice_parquet(pasta_class1):
 
 
 # =====================================================================
-# ETAPA 2: PRÉ-PROCESSAMENTO (NORMALIZAÇÃO + FILTRO GAUSSIANO EM NUMPY)
+# ETAPA 2: PRÉ-PROCESSAMENTO (NORMALIZAÇÃO + FILTRO GAUSSIANO)
 # =====================================================================
-def normalizar_intensidade_numpy(img):
-    """Alargamento linear de intensidade para [0, 255] em NumPy puro."""
+def normalizar_intensidade(img):
+    """Alargamento linear de intensidade para [0, 255]."""
     img_f = img.astype(np.float32)
     v_min = float(img_f.min())
     v_max = float(img_f.max())
@@ -289,8 +289,8 @@ def convolucao_1d_eixo(img_f, kernel_1d, eixo):
     return saida
 
 
-def filtro_gaussiano_numpy(img, tamanho=5, sigma=1.0):
-    """Filtro Gaussiano 2D separável implementado em NumPy puro."""
+def filtro_gaussiano(img, tamanho=5, sigma=1.0):
+    """Filtro Gaussiano 2D separável."""
     r = tamanho // 2
     coords = np.arange(-r, r + 1, dtype=np.float32)
     k1d = np.exp(-(coords ** 2) / (2.0 * (sigma ** 2)))
@@ -303,16 +303,16 @@ def filtro_gaussiano_numpy(img, tamanho=5, sigma=1.0):
 
 def preprocessar_imagem(img_gray, tamanho=GAUSS_PRE_TAMANHO, sigma=GAUSS_PRE_SIGMA):
     """Pipeline completo da Etapa 2: normalização + suavização Gaussiana."""
-    norm = normalizar_intensidade_numpy(img_gray)
-    gauss = filtro_gaussiano_numpy(norm, tamanho=tamanho, sigma=sigma)
+    norm = normalizar_intensidade(img_gray)
+    gauss = filtro_gaussiano(norm, tamanho=tamanho, sigma=sigma)
     return norm, gauss
 
 
 # =====================================================================
-# ETAPA 3: DETECÇÃO DE BORDAS (SOBEL EM NUMPY + COMPARATIVO CANNY)
+# ETAPA 3: DETECÇÃO DE BORDAS (SOBEL + COMPARATIVO CANNY)
 # =====================================================================
-def convolucao_3x3_numpy(img_f, kernel):
-    """Convolução 2D 3x3 vetorizada em NumPy puro (com espelhamento 180 graus do kernel)."""
+def convolucao_3x3(img_f, kernel):
+    """Convolução 2D 3x3 vetorizada (com espelhamento 180 graus do kernel)."""
     k_flip = np.flip(kernel).astype(np.float32)
     padded = np.pad(img_f.astype(np.float32), ((1, 1), (1, 1)), mode="reflect")
     h, w = img_f.shape
@@ -325,20 +325,20 @@ def convolucao_3x3_numpy(img_f, kernel):
     return saida
 
 
-def sobel_numpy(img_f):
-    """Operador de Sobel implementado em NumPy puro."""
+def sobel(img_f):
+    """Operador de Sobel."""
     kx = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype=np.float32)
     ky = kx.T
-    gx = convolucao_3x3_numpy(img_f, kx)
-    gy = convolucao_3x3_numpy(img_f, ky)
+    gx = convolucao_3x3(img_f, kx)
+    gy = convolucao_3x3(img_f, ky)
     magnitude = np.sqrt(gx ** 2 + gy ** 2)
     return gx, gy, magnitude
 
 
 def detectar_bordas(img_pre, limiar_inf=CANNY_LIMIAR_INF, limiar_sup=CANNY_LIMIAR_SUP):
-    """Executa Sobel (NumPy) e Canny (OpenCV) sobre a imagem pré-processada."""
-    _, _, mag_sobel = sobel_numpy(img_pre)
-    sobel_u8 = normalizar_intensidade_numpy(mag_sobel).astype(np.uint8)
+    """Executa Sobel e Canny (OpenCV) sobre a imagem pré-processada."""
+    _, _, mag_sobel = sobel(img_pre)
+    sobel_u8 = normalizar_intensidade(mag_sobel).astype(np.uint8)
     canny = cv2.Canny(img_pre.astype(np.uint8), threshold1=limiar_inf, threshold2=limiar_sup)
     return mag_sobel, sobel_u8, canny
 
@@ -346,8 +346,8 @@ def detectar_bordas(img_pre, limiar_inf=CANNY_LIMIAR_INF, limiar_sup=CANNY_LIMIA
 # =====================================================================
 # ETAPA 4: ANÁLISE NO DOMÍNIO DA FREQUÊNCIA (FFT 2D + PASSA-ALTA)
 # =====================================================================
-def filtro_passa_alta_fft_numpy(img_f, d0=D0_FFT, env_tam=ENVELOPE_TAMANHO, env_sigma=ENVELOPE_SIGMA):
-    """Análise na frequência com FFT 2D e Filtro Passa-Alta Gaussiano em NumPy puro."""
+def filtro_passa_alta_fft(img_f, d0=D0_FFT, env_tam=ENVELOPE_TAMANHO, env_sigma=ENVELOPE_SIGMA):
+    """Análise na frequência com FFT 2D e Filtro Passa-Alta Gaussiano."""
     h, w = img_f.shape
     F = np.fft.fft2(img_f.astype(np.float32))
     F_shift = np.fft.fftshift(F)
@@ -364,8 +364,8 @@ def filtro_passa_alta_fft_numpy(img_f, d0=D0_FFT, env_tam=ENVELOPE_TAMANHO, env_
     espectro_orig = np.log1p(np.abs(F_shift)).astype(np.float32)
     espectro_filt = np.log1p(np.abs(F_filtrado)).astype(np.float32)
 
-    energia_local = filtro_gaussiano_numpy(img_hp, tamanho=env_tam, sigma=env_sigma)
-    energia_norm = normalizar_intensidade_numpy(energia_local)
+    energia_local = filtro_gaussiano(img_hp, tamanho=env_tam, sigma=env_sigma)
+    energia_norm = normalizar_intensidade(energia_local)
     mapa_anomalia = 255.0 - energia_norm
 
     energia_total = float(np.sum(np.abs(F_shift) ** 2)) + 1e-8
@@ -384,10 +384,10 @@ def filtro_passa_alta_fft_numpy(img_f, d0=D0_FFT, env_tam=ENVELOPE_TAMANHO, env_
 
 
 # =====================================================================
-# ETAPA 5: SEGMENTAÇÃO (OTSU EM NUMPY + MORFOLOGIA MATEMÁTICA)
+# ETAPA 5: SEGMENTAÇÃO (OTSU + MORFOLOGIA MATEMÁTICA)
 # =====================================================================
-def otsu_numpy(img_u8):
-    """Limiarização global de Otsu implementada em NumPy puro."""
+def otsu(img_u8):
+    """Limiarização global de Otsu."""
     hist = np.bincount(img_u8.ravel(), minlength=256).astype(np.float64)
     prob = hist / (hist.sum() + 1e-12)
     niveis = np.arange(256, dtype=np.float64)
@@ -417,7 +417,7 @@ def segmentar_defeito(
     z_deficit = np.clip((med - energia) / desv, 0.0, z_max)
     mapa_u8 = np.clip((z_deficit / z_max) * 255.0, 0, 255).astype(np.uint8)
 
-    t_otsu = otsu_numpy(mapa_u8)
+    t_otsu = otsu(mapa_u8)
     t_piso = int((piso_z / z_max) * 255.0)
     t_final = max(t_otsu, t_piso)
 
@@ -456,7 +456,7 @@ def extrair_caracteristicas_imagem(img_gray):
     """Executa Etapas 2-5 e extrai o vetor completo de 17 características da superfície."""
     _, img_pre = preprocessar_imagem(img_gray)
     mag_sobel, _, canny = detectar_bordas(img_pre)
-    fft_res = filtro_passa_alta_fft_numpy(img_pre)
+    fft_res = filtro_passa_alta_fft(img_pre)
     seg_res = segmentar_defeito(fft_res)
 
     mask = seg_res["mascara_final"]
@@ -515,7 +515,7 @@ def extrair_caracteristicas_imagem(img_gray):
 
 
 # =====================================================================
-# ETAPA 7: CLASSIFICADORES EM NUMPY PURO
+# ETAPA 7: CLASSIFICADORES
 # =====================================================================
 def classificar_regras_simples(df_tr, df_te):
     """Regra simples calibrada no treino: limiar médio de pico_z_fft ou área mínima."""
@@ -526,16 +526,16 @@ def classificar_regras_simples(df_tr, df_te):
     return pred, limiar_z
 
 
-def classificar_distancia_minima_numpy(X_tr, y_tr, X_te):
-    """Classificador de Distância Mínima de Protótipos em NumPy puro."""
+def classificar_distancia_minima(X_tr, y_tr, X_te):
+    """Classificador de Distância Mínima de Protótipos."""
     classes = np.unique(y_tr)
     prototipos = np.array([X_tr[y_tr == c].mean(axis=0) for c in classes])
     dists = np.linalg.norm(X_te[:, None, :] - prototipos[None, :, :], axis=2)
     return classes[np.argmin(dists, axis=1)]
 
 
-def classificar_knn_numpy(X_tr, y_tr, X_te, k=KNN_K):
-    """Classificador k-NN em NumPy puro usando distância Euclidiana."""
+def classificar_knn(X_tr, y_tr, X_te, k=KNN_K):
+    """Classificador k-NN usando distância Euclidiana."""
     dists = np.linalg.norm(X_te[:, None, :] - X_tr[None, :, :], axis=2)
     vizinhos = np.argpartition(dists, kth=k, axis=1)[:, :k]
     votos = y_tr[vizinhos]
@@ -635,8 +635,8 @@ def executar_pipeline():
 
     # --- ETAPA 4 ---
     print("\n[Etapa 4] Análise no Domínio da Frequência (FFT 2D + Passa-Alta)...")
-    fft_n = filtro_passa_alta_fft_numpy(pre_n)
-    fft_d = filtro_passa_alta_fft_numpy(pre_d)
+    fft_n = filtro_passa_alta_fft(pre_n)
+    fft_d = filtro_passa_alta_fft(pre_d)
     plotar_comparacao_etapa(
         linhas_imagens=[
             [pre_n, fft_n["espectro_orig"], fft_n["espectro_filt"], fft_n["img_hp"], fft_n["mapa_anomalia"]],
@@ -761,14 +761,14 @@ def executar_pipeline():
     for tr_i, va_i in skf.split(X_all, y_all):
         m_cv = X_all[tr_i].mean(axis=0)
         s_cv = X_all[tr_i].std(axis=0) + 1e-8
-        p_va = classificar_knn_numpy((X_all[tr_i] - m_cv) / s_cv, y_all[tr_i], (X_all[va_i] - m_cv) / s_cv, k=KNN_K)
+        p_va = classificar_knn((X_all[tr_i] - m_cv) / s_cv, y_all[tr_i], (X_all[va_i] - m_cv) / s_cv, k=KNN_K)
         accs_cv.append(accuracy_score(y_all[va_i], p_va))
 
-    print(f"Validação Cruzada {NUM_FOLDS}-Fold (k-NN NumPy, k={KNN_K}): {np.mean(accs_cv)*100:.2f}% +/- {np.std(accs_cv)*100:.2f}%")
+    print(f"Validação Cruzada {NUM_FOLDS}-Fold (k-NN, k={KNN_K}): {np.mean(accs_cv)*100:.2f}% +/- {np.std(accs_cv)*100:.2f}%")
 
     pred_regras, limiar_z_cal = classificar_regras_simples(df_features.iloc[idx_train], df_features.iloc[idx_test])
-    pred_dist_min = classificar_distancia_minima_numpy(X_train, y_train, X_test)
-    pred_knn_np = classificar_knn_numpy(X_train, y_train, X_test, k=KNN_K)
+    pred_dist_min = classificar_distancia_minima(X_train, y_train, X_test)
+    pred_knn = classificar_knn(X_train, y_train, X_test, k=KNN_K)
 
     knn_sk = KNeighborsClassifier(n_neighbors=KNN_K)
     knn_sk.fit(X_train, y_train)
@@ -776,8 +776,8 @@ def executar_pipeline():
 
     modelos = {
         f"Regras Simples (Z>={limiar_z_cal:.2f})": pred_regras,
-        "Distância Mínima (NumPy)": pred_dist_min,
-        f"k-NN (NumPy, k={KNN_K})": pred_knn_np,
+        "Distância Mínima": pred_dist_min,
+        f"k-NN (k={KNN_K})": pred_knn,
         f"k-NN (scikit-learn, k={KNN_K})": pred_knn_sk,
     }
     tabela_metricas = [
@@ -792,8 +792,8 @@ def executar_pipeline():
     ]
     df_metricas = pd.DataFrame(tabela_metricas)
     print("\n" + df_metricas.to_string(index=False))
-    print("\nRelatório detalhado (k-NN NumPy, conjunto de teste):")
-    print(classification_report(y_test, pred_knn_np, target_names=["Normal", "Com Defeito"]))
+    print("\nRelatório detalhado (k-NN, conjunto de teste):")
+    print(classification_report(y_test, pred_knn, target_names=["Normal", "Com Defeito"]))
 
     # Auditoria 7
     df_plot = df_metricas.iloc[:3].copy().reset_index(drop=True)
@@ -832,7 +832,7 @@ def executar_pipeline():
 
     # Auditoria 8
     df_teste_vis = df_dataset.iloc[idx_test].copy().reset_index(drop=True)
-    df_teste_vis["pred"] = pred_knn_np
+    df_teste_vis["pred"] = pred_knn
     res_norm = df_teste_vis[df_teste_vis["id"] == row_normal["id"]].iloc[0]
     res_def = df_teste_vis[df_teste_vis["id"] == row_defeito["id"]].iloc[0]
     txt_n, cor_n = montar_veredito(int(res_norm["tem_defeito"]), int(res_norm["pred"]))
