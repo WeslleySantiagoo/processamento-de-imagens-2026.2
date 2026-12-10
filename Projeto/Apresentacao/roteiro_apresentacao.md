@@ -16,16 +16,16 @@
 ---
 
 ### Slide 3: Motivação `[0:40 - 1:25]`
-> "Na indústria, inspecionar peça por peça no olho para achar defeito de superfície cansa rápido e aumenta a chance de deixar falha passar.
+> "Escolhi a inspeção automática de superfícies por ser um problema conhecido, simples e direto para aplicar o conteúdo da disciplina. A tarefa consiste basicamente em identificar se uma superfície tem defeito ou não.
 >
-> Olhando para a imagem da direita dá para ver por que esse problema é interessante. Em cima temos uma superfície limpa, a `Train_0971`. Embaixo temos a `Train_0729`, com a mancha marcada em vermelho. Repara que a mancha não é nem muito clara nem muito escura. O fundo normal é todo rugoso e texturizado, e bem ali na mancha essa textura some e fica lisa.
+> Na imagem da direita temos o par usado ao longo do projeto. Em cima está uma superfície limpa, a `Train_0971`. Embaixo está a `Train_0729`, com a mancha marcada em vermelho. O fundo normal é texturizado, e na região da mancha essa textura some e fica mais lisa.
 >
-> A minha ideia foi resolver isso com visão computacional clássica, leve e explicável, implementando as etapas centrais direto em NumPy."
+> A proposta foi resolver o problema usando técnicas clássicas de processamento de imagens, sem modelos complexos."
 
 ---
 
 ### Slide 4: Base de Dados `[1:25 - 2:15]`
-> "Entre as bases sugeridas, escolhi a Classe 1 do DAGM 2007. A NEU não tem classe normal e a DTD é só de texturas genéricas. Já o DAGM Class 1 traz imagens de 512 por 512 em escala de cinza, com classe limpa, classe com defeito e máscara de referência para validar a segmentação.
+> "A base utilizada foi a Classe 1 do DAGM 2007, que traz imagens de 512 por 512 em escala de cinza, com classe limpa, classe com defeito e máscara de referência para validar a segmentação.
 >
 > A Classe 1 tem mil imagens limpas e 150 com defeito. Para não ficar desbalanceado, montei o maior recorte equilibrado possível: todas as 150 defeituosas mais 150 limpas sorteadas com semente 42, fechando 300 imagens, divididas em 80 por cento treino e 20 por cento teste estratificado.
 >
@@ -34,9 +34,9 @@
 ---
 
 ### Slide 5: Arquitetura do Pipeline `[2:15 - 2:55]`
-> "O pipeline tem seis etapas: pré-processamento com normalização e filtro Gaussiano, detecção de bordas com Sobel e Canny, análise na frequência com FFT 2D, segmentação com Otsu e morfologia, extração de características em Parquet e classificação com regras simples, distância mínima e k-NN.
+> "O pipeline tem seis etapas: pré-processamento com normalização e filtro Gaussiano, detecção de bordas com Sobel e Canny, análise no domínio da frequência com a Transformada Rápida de Fourier bidimensional, segmentação com limiarização de Otsu e morfologia matemática, extração de características em Parquet e classificação com regras simples, distância mínima e k vizinhos mais próximos.
 >
-> Seguindo a orientação da disciplina, escrevi do zero em NumPy o filtro Gaussiano separável, o Sobel, o filtro passa-alta na FFT, o Otsu, a distância mínima e o k-NN. O OpenCV entrou só para leitura de imagens, Canny comparativo, morfologia e contornos."
+> Seguindo a orientação da disciplina, escrevi do zero o filtro Gaussiano separável, o operador de Sobel, o filtro passa-alta na Transformada Rápida de Fourier, a limiarização de Otsu, o classificador de distância mínima e o classificador de k vizinhos mais próximos. O OpenCV entrou só para leitura de imagens, detector de Canny comparativo, morfologia matemática e extração de contornos."
 
 ---
 
@@ -48,14 +48,14 @@
 ---
 
 ### Slide 7: Detecção de Bordas `[3:30 - 4:10]`
-> "Na etapa de bordas, rodei Sobel 3 por 3 em NumPy e Canny com limiares 40 e 120.
+> "Na etapa de detecção de bordas, rodei o operador de Sobel 3 por 3 e o detector de Canny com limiares 40 e 120.
 >
 > Como o fundo inteiro tem textura densa, tanto Sobel quanto Canny acendem bordas na peça toda, e a mancha aparece como um vazio escuro. Só que ela ocupa menos de 1 por cento da imagem, então a média global do Sobel dá praticamente igual nas duas classes, perto de 43. Isso prova que borda global sozinha não resolve e justifica ir para a frequência."
 
 ---
 
-### Slide 8: Domínio da Frequência (FFT) `[4:10 - 5:05]`
-> "Aqui está a virada do projeto. Aplico a FFT 2D, centralizo com fftshift e passo um filtro passa-alta Gaussiano com raio D0 igual a 50. Escolhi o Gaussiano em vez do ideal para evitar o efeito de ringing.
+### Slide 8: Domínio da Frequência (Transformada Rápida de Fourier) `[4:10 - 5:05]`
+> "Aqui está a virada do projeto. Aplico a Transformada Rápida de Fourier bidimensional, centralizo o espectro de frequências e passo um filtro passa-alta Gaussiano com frequência de corte igual a 50. Escolhi o filtro Gaussiano em vez do ideal para evitar o efeito de ondulação nas bordas.
 >
 > Cortando abaixo de 50, a iluminação desigual some e sobra só a microtextura. Olha a quarta coluna na linha de baixo: a mancha vira um buraco completamente preto.
 >
@@ -64,9 +64,9 @@
 ---
 
 ### Slide 9: Segmentação e Morfologia `[5:05 - 5:55]`
-> "Na segmentação, o Otsu puro sozinho divide até imagem limpa, porque sempre procura duas classes. Na superfície limpa de cima, ele deu limiar 25, o que pegaria ruído.
+> "Na segmentação, a limiarização de Otsu sozinha divide até imagem limpa, porque sempre procura duas classes. Na superfície limpa de cima, ela deu limiar 25, o que pegaria ruído.
 >
-> Para corrigir isso, passei o mapa de anomalia para desvios-padrão abaixo da mediana, de 0 a 5 sigma, e coloquei um piso mínimo de 2,5 sigma junto com o Otsu. Depois fiz abertura 5 por 5 primeiro, para apagar pontinhos soltos, e fechamento 11 por 11 em seguida, para fechar a mancha.
+> Para corrigir isso, passei o mapa de anomalia para desvios-padrão abaixo da mediana, de 0 a 5 desvios-padrão, e coloquei um piso mínimo de 2,5 desvios-padrão junto com a limiarização de Otsu. Depois fiz abertura morfológica 5 por 5 primeiro, para apagar pontinhos soltos, e fechamento morfológico 11 por 11 em seguida, para fechar a mancha.
 >
 > O resultado está na direita: zero pixels na imagem limpa e 2.464 pixels na imagem defeituosa, com o contorno verde bem no centro da elipse vermelha de referência."
 
@@ -75,21 +75,21 @@
 ### Slide 10: Extração de Características `[5:55 - 6:30]`
 > "Rodando o pipeline nas 300 imagens, extraí 17 medidas cobrindo geometria, intensidade, bordas e frequência, salvas num Parquet de 39 kilobytes.
 >
-> Para evitar a maldição da dimensionalidade, selecionei só as 7 medidas que realmente separam as classes, com destaque para área, circularidade e pico Z-score da FFT. Nos gráficos dá para ver os pontos azuis de superfície normal quase todos no zero e os vermelhos bem separados lá em cima."
+> Para evitar a maldição da dimensionalidade, selecionei só as 7 medidas que realmente separam as classes, com destaque para área, circularidade e pico de escore Z da Transformada Rápida de Fourier. Nos gráficos dá para ver os pontos azuis de superfície normal quase todos no zero e os vermelhos bem separados lá em cima."
 
 ---
 
 ### Slide 11: Otimização de Parâmetros `[6:30 - 7:10]`
-> "Na configuração inicial o k-NN já dava 96,67 por cento no 5-Fold. Como deixei todos os parâmetros configuráveis no topo de cada bloco, rodei uma busca em grade com 576 combinações variando D0, envelope, piso Z, morfologia e k.
+> "Na configuração inicial o classificador de k vizinhos mais próximos já dava 96,67 por cento na validação cruzada em cinco partições. Como deixei todos os parâmetros configuráveis no topo de cada bloco, rodei uma busca em grade com 576 combinações variando a frequência de corte, o tamanho do envelope, o piso de escore Z, a morfologia matemática e o número de vizinhos.
 >
-> Com D0 igual a 50, envelope 21 e piso 2,5 sigma, o ruído nas imagens limpas despencou e o 5-Fold subiu para 99,33 por cento com desvio de 0,82 por cento, só 2 erros em 300 imagens. Em cinco sementes diferentes a média ficou em 99,13 por cento, confirmando estabilidade."
+> Com frequência de corte igual a 50, envelope 21 e piso de 2,5 desvios-padrão, o ruído nas imagens limpas despencou e a validação cruzada em cinco partições subiu para 99,33 por cento com desvio de 0,82 por cento, só 2 erros em 300 imagens. Em cinco sementes diferentes a média ficou em 99,13 por cento, confirmando estabilidade."
 
 ---
 
 ### Slide 12: Resultados Quantitativos `[7:10 - 7:45]`
-> "No teste de 60 imagens, com padronização Z-score ajustada só no treino, a evolução ficou bem clara: regras simples deram 96,67 por cento, distância mínima deu 98,33 por cento com 100 por cento de precisão, e o k-NN com k igual a 5 bateu 100 por cento, exatamente igual ao scikit-learn.
+> "No teste de 60 imagens, com padronização por escore Z ajustada só no treino, a evolução ficou bem clara: regras simples deram 96,67 por cento, distância mínima deu 98,33 por cento com 100 por cento de precisão, e o classificador de k vizinhos mais próximos com k igual a 5 bateu 100 por cento, exatamente igual ao scikit-learn.
 >
-> Como o teste tem 60 amostras, o número mais fiel de generalização é o 99,33 por cento do 5-Fold nas 300 imagens."
+> Como o teste tem 60 amostras, o número mais fiel de generalização é o 99,33 por cento da validação cruzada em cinco partições nas 300 imagens."
 
 ---
 
